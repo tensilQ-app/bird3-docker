@@ -6,7 +6,7 @@ Unofficial, independently maintained multi-architecture images of the [BIRD Inte
 
 ## Platforms and features
 
-Native builds and runtime tests run on **linux/amd64** and **linux/arm64**. No emulation is used in release validation. All standard upstream protocols remain enabled, including BGP, OSPFv2/v3, Babel, BFD, RIP/RIPng, RPKI, IPv4/IPv6, kernel, direct and static; libssh support is explicitly required. The image contains `bird`, `birdc`, `birdcl`, their runtime libraries, license notices and corresponding BIRD source. Build tools remain in a separate build stage. The default Dockerfile has only a build stage and a minimal runtime stage.
+Native builds and runtime tests run on **linux/amd64** and **linux/arm64**. No emulation is used in release validation. All standard upstream protocols remain enabled, including BGP, OSPFv2/v3, Babel, BFD, RIP/RIPng, RPKI, IPv4/IPv6, kernel, direct and static; libssh support is explicitly required. The image contains `bird`, `birdc`, `birdcl`, their runtime libraries, license notices and corresponding BIRD source. Build tools are excluded from the runtime image.
 
 The image contains **no default routing configuration**, user infrastructure settings, service integration or supervisor. BIRD runs as PID 1 and logs to stderr. Linux kernel support and networking permissions remain the deployment's responsibility.
 
@@ -91,11 +91,21 @@ Version examples are illustrative. All ordinary version aliases can move when de
 image: ghcr.io/tensilq-app/bird3@sha256:REPLACE_WITH_INDEX_DIGEST
 ```
 
-Updates are checked daily. Pull the image and recreate the container to apply updates.
+Images are rebuilt daily with updated Alpine 3.24 packages, even when BIRD has not changed. New stable BIRD 3 releases are detected automatically; prereleases, beta and RC versions are excluded. Updating a registry tag does not update running containers: pull the image and recreate the container to apply an update.
 
 ## Security and verification
 
-Official CZ.NIC source signatures are verified before building. Both architectures must pass functional and security checks before publication.
+Official CZ.NIC source tags are verified using the pinned BIRD OpenPGP release key before building. Both architectures must pass native runtime tests and Trivy scanning before publication. HIGH/CRITICAL vulnerabilities with available fixes block publication; failed builds leave the existing `latest` unchanged.
+
+Images include SPDX SBOMs and build provenance. Inspect the multi-platform manifest with:
+
+```sh
+docker buildx imagetools inspect ghcr.io/tensilq-app/bird3:3
+```
+
+Additional `unknown/unknown` entries contain attestations, not runnable images. No separate Cosign signature is provided. A successful scan does not guarantee the absence of vulnerabilities.
+
+Runtime checks cover configuration parsing, daemon startup, the Unix socket, `birdc`, IPv4/IPv6 static routes and graceful shutdown. Live protocol adjacencies are not tested. Alpine package updates mean rebuilds are not byte-for-byte reproducible.
 
 ## Licensing and corresponding source
 
