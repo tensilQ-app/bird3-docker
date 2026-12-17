@@ -124,6 +124,8 @@ Additional `unknown/unknown` entries contain attestations, not runnable images. 
 
 Runtime checks cover configuration parsing, daemon startup, the Unix socket, `birdc`, IPv4/IPv6 static routes and graceful shutdown. Live protocol adjacencies are not tested. Alpine package updates mean rebuilds are not byte-for-byte reproducible.
 
+For contribution guidelines and local checks, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Licensing and corresponding source
 
 Upstream **BIRD is GPL-2.0-or-later**, copyright **CZ.NIC and its contributors**. Its original notices, including the BMP component notice, are preserved. The BIRD programs in this image are distributed under **GPL-3.0-or-later**, using upstream's later-version option to accommodate GPLv3 Readline and Apache-2.0 OpenSSL. Repository packaging, automation and examples are **MIT-licensed**; see [LICENSE](LICENSE). This does not relicense BIRD or independently distributed third-party components.
