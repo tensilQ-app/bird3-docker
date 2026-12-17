@@ -75,6 +75,10 @@ def verify(runtime, source, arch):
             paths = [prefix + folder + '/' + item['name'] for folder in ('aports', 'distfiles')]
             if not any(sha512.get(path) == item['sha512'] for path in paths):
                 raise ValueError('Missing or corrupted Alpine corresponding source input')
+    for name in ('Dockerfile', '.dockerignore', 'LICENSE', 'licenses/GPL-3',
+                 'licenses/BIRD-BINARY-NOTICE', 'scripts/collect-licenses.py'):
+        if 'bird3-docker/' + name not in hashes:
+            raise ValueError('Source companion lacks a packaging/build input: ' + name)
     bird = json.loads(documents['bird3-docker/source.json'])
     if hashes['bird3-docker/bird.tar.gz'] != bird['sha256']:
         raise ValueError('BIRD corresponding source checksum mismatch')

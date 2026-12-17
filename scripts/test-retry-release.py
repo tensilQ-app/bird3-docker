@@ -1,5 +1,6 @@
 """Security and scheduling regression tests for the hourly Release retry coordinator."""
 import importlib.util
+import hashlib
 import io
 import json
 import shutil
@@ -71,6 +72,25 @@ class ClassifierTests(unittest.TestCase):
         api.raw.return_value = archive(report([]))
         with self.assertRaises(ValueError):
             retry.security_findings(api, 42, {'name': 'build (arm64, runner)'})
+
+    def test_retry_uses_only_blocking_findings_from_bound_policy_receipt(self):
+        pending = finding()
+        blocked = finding(PkgName='openssl')
+        raw = json.dumps(report([pending, blocked])).encode()
+        receipt = {'schema': 1, 'status': 'blocked', 'report_sha256': hashlib.sha256(raw).hexdigest(),
+                   'blocked': [blocked], 'pending_architecture_fix': [pending]}
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, 'w') as bundle:
+            bundle.writestr('trivy.json', raw)
+            bundle.writestr('security-gate.json', json.dumps(receipt))
+        self.assertEqual(retry.report_findings(output.getvalue()), [blocked])
+        receipt['report_sha256'] = 'wrong'
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, 'w') as bundle:
+            bundle.writestr('trivy.json', raw)
+            bundle.writestr('security-gate.json', json.dumps(receipt))
+        with self.assertRaises(ValueError):
+            retry.report_findings(output.getvalue())
 
     def test_any_terminal_failure_prevents_all_reruns(self):
         api = Mock()

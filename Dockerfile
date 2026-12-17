@@ -68,7 +68,8 @@ FROM build AS legal
 COPY --from=runtime /usr/share/bird/inventory/ /inventory/
 COPY scripts/collect-licenses.py /collect-licenses.py
 RUN python3 /collect-licenses.py collect /inventory --output /legal --bird /tmp/bird.tar.gz
-COPY bird.tar.gz Dockerfile LICENSE source.json /legal/sources/bird3-docker/
+COPY bird.tar.gz Dockerfile .dockerignore LICENSE source.json /legal/sources/bird3-docker/
+COPY licenses/ /legal/sources/bird3-docker/licenses/
 COPY scripts/ /legal/sources/bird3-docker/scripts/
 COPY licenses/ /legal/notices/common/
 RUN cp -a /legal/notices /legal/sources/notices && \
