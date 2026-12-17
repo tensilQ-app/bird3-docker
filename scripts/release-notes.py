@@ -117,10 +117,10 @@ def summarize_report(report):
         raise ValueError('Missing Trivy results')
     packages, findings = {}, {}
     for result in results:
-        if result.get('Type') != 'alpine':
-            continue
-        for item in result.get('Packages') or []:
-            packages[item['Name']] = item['Version']
+        if result.get('Type') == 'alpine':
+            for item in result.get('Packages') or []:
+                packages[item['Name']] = item['Version']
+        # A CVE still present in any other component is not globally resolved.
         for item in result.get('Vulnerabilities') or []:
             key = (item['PkgName'], item['VulnerabilityID'])
             findings[key] = {'package': key[0], 'id': key[1], 'severity': item['Severity'],

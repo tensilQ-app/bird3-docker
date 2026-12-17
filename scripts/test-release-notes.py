@@ -151,6 +151,17 @@ class DisclosureTests(unittest.TestCase):
         self.assertNotIn('CVE-2099-30000', serialized)
         self.assertIn('CVE-2099-10000', serialized)
 
+    def test_non_alpine_components_also_prevent_false_fix_claims(self):
+        report = {'Metadata': {'OS': {'Family': 'alpine', 'Name': '3.24.4'}}, 'Results': [
+            {'Type': 'alpine', 'Packages': [{'Name': 'busybox', 'Version': '1-r2'}]},
+            {'Type': 'other', 'Packages': [{'Name': 'other-component', 'Version': '2'}],
+             'Vulnerabilities': [{'PkgName': 'other-component', 'VulnerabilityID': 'CVE-2099-10000',
+                                  'InstalledVersion': '2', 'Severity': 'LOW'}]}]}
+        summary = notes.summarize_report(report)
+        self.assertEqual(summary['packages'], {'busybox': '1-r2'})
+        self.platforms['arm64']['current'] = summary
+        self.assertNotIn('CVE-2099-10000', [v['id'] for v in notes.safe_comparison(self.platforms)['resolved_cves']])
+
     def test_raw_report_requires_package_inventory(self):
         report = {'Metadata': {'OS': {'Family': 'alpine', 'Name': '3.24.4'}}, 'Results': [{'Type': 'alpine', 'Vulnerabilities': []}]}
         with self.assertRaises(ValueError): notes.summarize_report(report)

@@ -134,7 +134,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y skopeo
           for arch in amd64 arm64; do
-            skopeo copy "oci-archive:images/image-$arch/image.tar" "docker-daemon:bird3-notes:$arch"
+            skopeo copy --override-os linux --override-arch "$arch" "oci-archive:images/image-$arch/image.tar" "docker-daemon:bird3-notes:$arch"
           done
       - name: Collect release comparison reports
         run: python3 scripts/release-notes.py compare --build source/build.json
