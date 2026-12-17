@@ -37,6 +37,11 @@ TRANSPORT_STEPS = {
     'Compare base image and resolved build and runtime APK packages',
     'Verify official release signature and archive sources',
     'Build OCI archive with SBOM and provenance',
+    'Freeze the previous published image and this build identity',
+    'Collect release comparison reports',
+    'Load tested OCI archives for release comparison',
+    'Prepare GitHub release notes and draft',
+    'Publish GitHub release notes',
     'Load exact OCI image for runtime checks',
     'Trivy security gate',
     'Publish tested archives and revision manifest',
@@ -71,15 +76,15 @@ class API:
         self.raw(f'actions/runs/{run_id}/rerun', 'POST')
 
 
-def report_findings(archive):
+def report_findings(archive, filename='trivy.json'):
     if len(archive) > MAX_REPORT_BYTES:
         raise ValueError('Oversized report archive')
     with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
-        if 'trivy.json' not in bundle.namelist():
+        if filename not in bundle.namelist():
             return None
-        if bundle.getinfo('trivy.json').file_size > MAX_REPORT_BYTES:
+        if bundle.getinfo(filename).file_size > MAX_REPORT_BYTES:
             raise ValueError('Oversized Trivy report')
-        report = json.loads(bundle.read('trivy.json'))
+        report = json.loads(bundle.read(filename))
     if not isinstance(report, dict) or not isinstance(report.get('Results'), list):
         raise ValueError('Invalid Trivy report')
     findings = [v for result in report['Results'] for v in result.get('Vulnerabilities', [])
@@ -91,11 +96,12 @@ def report_findings(archive):
     return findings
 
 
-def security_findings(api, run_id, job):
+def security_findings(api, run_id, job, architecture=None):
     match = re.search(r'\((amd64|arm64),', job['name'])
-    if not match:
+    if architecture is None and not match:
         raise ValueError('Cannot identify the failed Trivy architecture')
-    name = f'reports-{match[1]}'
+    name = 'release-metadata' if architecture else f'reports-{match[1]}'
+    filename = f'notes-gate-{architecture}.json' if architecture else 'trivy.json'
     artifacts = [a for a in api.pages(f'actions/runs/{run_id}/artifacts', 'artifacts') if a['name'] == name and not a['expired']]
     if not artifacts:
         # A failed DB/image download can prevent creation of trivy.json.
@@ -107,7 +113,7 @@ def security_findings(api, run_id, job):
     digest = artifact.get('digest')
     if digest and digest != 'sha256:' + hashlib.sha256(raw).hexdigest():
         raise ValueError('Security artifact digest mismatch')
-    return report_findings(raw) or []
+    return report_findings(raw, filename) or []
 
 
 @lru_cache(maxsize=2)
@@ -185,6 +191,17 @@ def classify_run(api, run_id, attempt):
             return False, 'Failed job has no diagnosable failed step'
         log = api.raw(f'actions/jobs/{job["id"]}/logs').decode('utf-8-sig')
         for step in steps:
+            comparison_blocks = set(re.findall(r'RELEASE_NOTES_SECURITY_BLOCK (amd64|arm64)', log)) if step['name'] == 'Collect release comparison reports' else set()
+            if comparison_blocks:
+                for arch in comparison_blocks:
+                    findings = security_findings(api, run_id, job, architecture=arch)
+                    if not findings:
+                        return False, 'Missing security evidence for a blocked release comparison'
+                    if not fixes_available(findings, arch):
+                        return False, f'Corrected {arch} comparison packages are not available yet'
+                refresh_inputs = True
+                reasons.append('Corrected packages for the blocked comparison are available; refresh and retest both architectures')
+                continue
             findings = security_findings(api, run_id, job) if step['name'] == 'Trivy security gate' else []
             if findings:
                 arch = re.search(r'\((amd64|arm64),', job['name']).group(1)

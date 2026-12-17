@@ -33,17 +33,23 @@ jobs:
       minor_latest: ${{ steps.source.outputs.minor_latest }}
       sha256: ${{ steps.source.outputs.sha256 }}
       commit: ${{ steps.source.outputs.commit }}
+      image_version: ${{ steps.metadata.outputs.image_version }}
+      created: ${{ steps.metadata.outputs.created }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 scripts/test-release.py
       - run: python3 scripts/test-rebuild-state.py
       - run: python3 scripts/test-retry-release.py
+      - run: python3 scripts/test-release-notes.py
       - run: bash -n scripts/test-image.sh
       - name: Verify official release signature and archive sources
         id: source
         env:
           VERSION: ${{ inputs.version }}
         run: python3 scripts/check-release.py --version "$VERSION" --output "$GITHUB_OUTPUT"
+      - name: Freeze the previous published image and this build identity
+        id: metadata
+        run: python3 scripts/release-notes.py prepare --output "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-source
@@ -52,6 +58,7 @@ jobs:
           path: |
             bird.tar.gz
             source.json
+            build.json
   build:
     needs: source
     strategy:
@@ -87,11 +94,16 @@ jobs:
             BIRD_SHA256=${{ needs.source.outputs.sha256 }}
             BIRD_COMMIT=${{ needs.source.outputs.commit }}
             BUILD_INPUTS=${{ matrix.fingerprint }}
+            IMAGE_VERSION=${{ needs.source.outputs.image_version }}
+            REVISION=${{ github.sha }}
+            CREATED=${{ needs.source.outputs.created }}
       - name: Load exact OCI image for runtime checks
         run: |
           sudo apt-get update
           sudo apt-get install -y skopeo
           skopeo copy oci-archive:image.tar docker-daemon:bird3-test:${{ matrix.arch }}
+      - name: Verify image release metadata
+        run: python3 scripts/release-notes.py inspect --arch '${{ matrix.arch }}' --image bird3-test:${{ matrix.arch }}
       - name: Native functional tests
         run: |
           bash scripts/test-image.sh bird3-test:${{ matrix.arch }} linux/${{ matrix.arch }} '${{ needs.source.outputs.version }}' 2>&1 | tee runtime-test.txt

@@ -2,7 +2,7 @@
 
 Unofficial, independently maintained multi-architecture images of the [BIRD Internet Routing Daemon](https://bird.nic.cz/), built from **signature-verified official CZ.NIC sources** on Alpine Linux **3.24**. This project is not affiliated with or endorsed by CZ.NIC.
 
-**Image:** `ghcr.io/tensilq-app/bird3` · [Packages](https://github.com/orgs/tensilQ-app/packages/container/package/bird3) · [CI](https://github.com/tensilQ-app/bird3-docker/actions/workflows/ci.yml) · [Releases](https://github.com/tensilQ-app/bird3-docker/actions/workflows/release.yml)
+**Image:** `ghcr.io/tensilq-app/bird3` · [Packages](https://github.com/orgs/tensilQ-app/packages/container/package/bird3) · [CI](https://github.com/tensilQ-app/bird3-docker/actions/workflows/ci.yml) · [Releases](https://github.com/tensilQ-app/bird3-docker/releases)
 
 ## Platforms and features
 
@@ -98,7 +98,7 @@ Host networking has Linux-specific semantics. Bridge, macvlan, or another contai
 | `3.4.0` | Most recent successful build of that upstream version |
 | `3.4` | Latest stable patch in the selected minor series |
 | `3`, `latest` | Latest stable BIRD 3 |
-| `3.4.0-rN.A` | Retained rebuild revision: workflow run number N, attempt A |
+| `3.4.0-rN.A` | Retained rebuild revision: workflow run number N, source preparation attempt A |
 
 Version examples are illustrative. All ordinary version aliases can move when dependencies are refreshed. Revision tags are not intentionally overwritten; registry administrators can still delete or change tags. **Pin the multi-platform digest** for immutable deployments:
 
@@ -107,6 +107,8 @@ image: ghcr.io/tensilq-app/bird3@sha256:REPLACE_WITH_INDEX_DIGEST
 ```
 
 Updates are checked daily. Images are rebuilt only when a stable BIRD 3 release, the Alpine 3.24 base image, resolved build/runtime packages, or packaging inputs change, or when a maintainer forces a rebuild. Unchanged images are not republished. Prereleases, beta and RC versions are excluded. The published image is scanned daily with a fresh Trivy vulnerability database, even when no rebuild is needed. To apply an update, pull the image and recreate the container.
+
+[Release notes](https://github.com/tensilQ-app/bird3-docker/releases) describe each successful image publication: BIRD and Alpine package changes, fully resolved CVEs confirmed absent on both architectures using the same Trivy database, and verification results. Remaining vulnerability lists are not included in release notes or release assets. The image's OCI version matches its GitHub Release tag; the BIRD version is recorded separately. Tags such as `3` and `latest` continue to work.
 
 ## Security and verification
 

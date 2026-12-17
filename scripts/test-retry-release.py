@@ -95,6 +95,15 @@ class ClassifierTests(unittest.TestCase):
         self.assertEqual(retry.classify_run(api, 42, 1)[0], 'failed')
 
     @patch.object(retry, 'fixes_available')
+    def test_publisher_comparison_block_requires_available_packages(self, available):
+        for ready in (False, True):
+            api = Mock()
+            api.pages.side_effect = [[{'id': 1, 'name': 'publish', 'conclusion': 'failure', 'steps': [{'name': 'Collect release comparison reports', 'conclusion': 'failure'}]}], [{'id': 11, 'name': 'release-metadata', 'expired': False}]]
+            api.raw.side_effect = [b'RELEASE_NOTES_SECURITY_BLOCK arm64', archive(report([finding()]), 'notes-gate-arm64.json')]
+            available.return_value = ready
+            self.assertEqual(retry.classify_run(api, 42, 1)[0], 'all' if ready else False)
+
+    @patch.object(retry, 'fixes_available')
     def test_vulnerability_waits_for_packages_then_refreshes_entire_release(self, available):
         for ready in (False, True):
             api = Mock()

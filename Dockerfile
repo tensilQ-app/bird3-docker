@@ -26,6 +26,9 @@ ARG BIRD_VERSION
 ARG BIRD_SHA256
 ARG BIRD_COMMIT
 ARG BUILD_INPUTS
+ARG IMAGE_VERSION=${BIRD_VERSION}
+ARG REVISION
+ARG CREATED
 RUN apk upgrade --no-cache && apk add --no-cache \
     readline ncurses-libs libssh ca-certificates && mkdir -p /etc/bird /run/bird
 COPY --from=build /out/usr/sbin/ /usr/sbin/
@@ -40,7 +43,11 @@ LABEL org.opencontainers.image.authors="tensilQ-app <info@tensilq.app>" \
       org.opencontainers.image.title="BIRD 3" \
       org.opencontainers.image.description="Unofficial BIRD 3 built from signature-verified CZ.NIC sources" \
       org.opencontainers.image.source="https://github.com/tensilQ-app/bird3-docker" \
-      org.opencontainers.image.version="$BIRD_VERSION" \
+      org.opencontainers.image.version="$IMAGE_VERSION" \
+      org.opencontainers.image.revision="$REVISION" \
+      org.opencontainers.image.created="$CREATED" \
+      org.opencontainers.image.documentation="https://github.com/tensilQ-app/bird3-docker/releases/tag/$IMAGE_VERSION" \
+      cz.nic.bird.version="$BIRD_VERSION" \
       org.opencontainers.image.licenses="GPL-2.0-or-later" \
       app.tensilq.bird.build-inputs="$BUILD_INPUTS" \
       cz.nic.bird.source.commit="$BIRD_COMMIT" \
