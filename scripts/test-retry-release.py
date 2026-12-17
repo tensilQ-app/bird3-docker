@@ -85,6 +85,15 @@ class ClassifierTests(unittest.TestCase):
         api.pages.return_value = [{'conclusion': 'failure', 'steps': []}]
         self.assertFalse(retry.classify_run(api, 42, 1)[0])
 
+    @patch.object(retry, 'security_findings', return_value=[])
+    def test_missing_report_does_not_relabel_scan_failure_as_upload_failure(self, findings):
+        api = Mock()
+        api.pages.return_value = [{'id': 1, 'name': 'build (arm64, runner)', 'conclusion': 'failure', 'steps': [{'name': 'Trivy security gate', 'conclusion': 'failure'}]}]
+        api.raw.return_value = b'Detected OS alpine\nProcess exited with code 1\nArtifact upload HTTP 503'
+        self.assertFalse(retry.classify_run(api, 42, 1)[0])
+        api.raw.return_value = b'FATAL failed to download vulnerability database: HTTP 503'
+        self.assertEqual(retry.classify_run(api, 42, 1)[0], 'failed')
+
     @patch.object(retry, 'fixes_available')
     def test_vulnerability_waits_for_packages_then_refreshes_entire_release(self, available):
         for ready in (False, True):

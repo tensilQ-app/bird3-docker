@@ -193,6 +193,8 @@ def classify_run(api, run_id, attempt):
                 refresh_inputs = True
                 reasons.append(f'Corrected APK packages are now available for all {arch} findings; a rebuild must pass Trivy again')
                 continue
+            if step['name'] == 'Trivy security gate' and re.search(r'Detected OS|Detecting vulnerabilities|Number of language-specific files', log):
+                return False, 'Scanner reached analysis but has no usable findings report; do not infer a transport-only failure'
             retry, reason = classify_step(step['name'], log)
             if not retry:
                 return False, reason
