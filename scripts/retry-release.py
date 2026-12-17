@@ -85,6 +85,14 @@ def report_findings(archive, filename='trivy.json'):
         if bundle.getinfo(filename).file_size > MAX_REPORT_BYTES:
             raise ValueError('Oversized Trivy report')
         report = json.loads(bundle.read(filename))
+        receipt_name = 'security-gate.json' if filename == 'trivy.json' else filename.replace('notes-gate-', 'notes-policy-')
+        receipt = json.loads(bundle.read(receipt_name)) if receipt_name in bundle.namelist() else None
+        if receipt is not None:
+            if (receipt.get('schema') != 1 or receipt.get('report_sha256') != hashlib.sha256(bundle.read(filename)).hexdigest()
+                    or receipt.get('status') not in {'pass', 'blocked'} or not isinstance(receipt.get('blocked'), list)):
+                raise ValueError('Invalid architecture-aware security receipt')
+            # Pending architecture fixes do not hold up retries for other installable fixes.
+            return receipt['blocked']
     if not isinstance(report, dict) or not isinstance(report.get('Results'), list):
         raise ValueError('Invalid Trivy report')
     findings = [v for result in report['Results'] for v in result.get('Vulnerabilities', [])

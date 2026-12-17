@@ -77,7 +77,7 @@ def recipe(path=ROOT / 'Dockerfile'):
 
 def packaging_hash():
     paths = run('git', '-C', str(ROOT), 'ls-files').splitlines()
-    selected = [p for p in paths if p in {'Dockerfile', '.dockerignore'} or p.startswith(('licenses/', 'keys/', 'scripts/', '.github/workflows/'))]
+    selected = [p for p in paths if p in {'Dockerfile', '.dockerignore', 'LICENSE'} or p.startswith(('licenses/', 'keys/', 'scripts/', '.github/workflows/'))]
     digest = hashlib.sha256()
     for name in sorted(selected):
         digest.update(name.encode() + b'\0' + (ROOT / name).read_bytes() + b'\0')

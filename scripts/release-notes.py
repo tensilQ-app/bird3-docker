@@ -24,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('state', ROOT / 'scripts/rebuild-state.py')
 state = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(state)
+spec_gate = importlib.util.spec_from_file_location('security_gate', ROOT / 'scripts/security-gate.py')
+security_gate = importlib.util.module_from_spec(spec_gate)
+spec_gate.loader.exec_module(security_gate)
 
 
 def command(*args, capture=False):
@@ -172,9 +175,9 @@ def scan_comparison(build, reports):
         runtime = (directory / 'runtime-test.txt').read_text()
         if f'PASS: linux/{arch} BIRD {build["source"]["version"]} ' not in runtime:
             raise ValueError('Native runtime verification evidence is missing')
-        gate = load(directory / 'trivy.json')
-        if not isinstance(gate.get('Results'), list) or any(r.get('Vulnerabilities') for r in gate['Results']):
-            raise ValueError('Strict native Trivy gate evidence is missing or contains findings')
+        security_gate.verify_receipt(directory / 'trivy.json', directory / 'security-gate.json', arch)
+        if f'PASS: linux/{arch} license notices' not in (directory / 'legal-test.txt').read_text():
+            raise ValueError('Native corresponding-source verification evidence is missing')
     cache = Path('.release-comparison')
     cache.mkdir(exist_ok=True)
     base = ['docker', 'run', '--rm', '-v', '/var/run/docker.sock:/var/run/docker.sock',
@@ -197,14 +200,13 @@ def scan_comparison(build, reports):
             command(*base, '--skip-db-update', '--list-all-pkgs', '--format', 'json',
                     '--output', '/work/.release-comparison/' + previous_file, ref)
             previous = summarize_report(load(cache / previous_file))
-        # Recheck the unchanged strict gate against the shared comparison snapshot too.
-        try:
-            command(*base, '--skip-db-update', '--ignore-unfixed', '--severity', 'HIGH,CRITICAL',
-                    '--exit-code', '1', '--format', 'json', '--output', f'/work/notes-gate-{arch}.json', image)
-        except subprocess.CalledProcessError as error:
-            gate = load(f'notes-gate-{arch}.json') if Path(f'notes-gate-{arch}.json').exists() else {}
-            if error.returncode != 1 or not any(r.get('Vulnerabilities') for r in gate.get('Results', [])):
-                raise
+        # Apply target-architecture fix availability to the same fresh DB comparison.
+        gate_path = Path(f'notes-gate-{arch}.json')
+        gate_path.write_bytes((cache / current_file).read_bytes())
+        receipt = security_gate.evaluate(load(gate_path), arch)
+        receipt['report_sha256'] = hashlib.sha256(gate_path.read_bytes()).hexdigest()
+        save(f'notes-policy-{arch}.json', receipt)
+        if receipt['status'] != 'pass':
             blocked.append(arch)
         platforms[arch] = {'architecture': arch, 'image_version': build['image_version'],
                            'database_sha256': before, 'trivy': TRIVY, 'current': current, 'previous': previous}
@@ -214,7 +216,7 @@ def scan_comparison(build, reports):
     if blocked:
         for arch in blocked:
             print(f'::error::RELEASE_NOTES_SECURITY_BLOCK {arch}', flush=True)
-        raise ValueError('Strict publication security policy blocked the comparison candidates')
+        raise ValueError('Installable HIGH/CRITICAL fixes are absent from the comparison candidates')
     # Only sanitized metadata leaves this runner. Raw scans stay temporary and are not release assets.
     save('comparison.json', safe_comparison(platforms))
 
@@ -266,6 +268,18 @@ def package_changes(before, after):
             for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)]
 
 
+def check_source_revision(registry, build, images):
+    try:
+        index, _ = registry.index('sources-' + build['image_version'])
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return
+        raise
+    expected = set().union(*(archive_manifests(images / f'image-{a}/sources.tar') for a in PLATFORMS))
+    if {m['digest'] for m in index['manifests']} != expected:
+        raise ValueError('Source revision already exists with different content')
+
+
 def body(metadata):
     version, tag = metadata['source']['version'], metadata['image_version']
     lines = [MARKER, '', '## Image', '', f'- Image: {code(IMAGE + ":" + tag)}',
@@ -311,16 +325,18 @@ def body(metadata):
     elif baseline:
         lines += ['', 'No fully resolved CVEs are listed for this comparison.']
     lines += ['', '## Verification', '', '- Native BIRD startup, configuration, IPv4/IPv6 routes, Unix socket, birdc and graceful shutdown passed on both platforms.',
-              '- No HIGH/CRITICAL vulnerabilities with available fixes passed the strict publication gate.',
+              '- HIGH/CRITICAL findings block publication when a corrected package is available in the verified official Alpine repository for the affected architecture.',
               '- Anonymous downloads of both architectures were verified.',
               '- SPDX SBOM and BuildKit provenance are attached to the OCI index.',
               '- Release metadata includes changed package versions, database fingerprints and fully resolved CVEs. Remaining or newly detected vulnerability lists are not included in release notes or assets. A successful scan is not a guarantee of absence of vulnerabilities.']
+    if metadata.get('source_companion'):
+        lines += ['', '## Licenses and corresponding source', '', 'Original third-party notices are included in the runtime image. Exact Alpine source inputs, patches and build recipes, including inherited base-layer versions, are available in the non-executable source companion:', '', '`' + metadata['source_companion']['image'] + '`', '', 'See the repository README for extraction instructions.']
     return '\n'.join(lines).rstrip() + '\n'
 
 
 def public_metadata(metadata):
     # Publish changed component versions only, not an inventory of unchanged components.
-    public = {key: metadata[key] for key in ('schema', 'image_version', 'source', 'revision', 'created', 'run_url', 'digest', 'resolved_cves') if key in metadata}
+    public = {key: metadata[key] for key in ('schema', 'image_version', 'source', 'revision', 'created', 'run_url', 'digest', 'resolved_cves', 'source_companion') if key in metadata}
     public['previous_image'] = metadata['baseline']['image'] if metadata['baseline'] else None
     public['platforms'] = {}
     for arch, report in metadata['platforms'].items():
@@ -350,7 +366,14 @@ def render(build, reports, registry, images):
         if any('findings' in (report.get(key) or {}) for key in ('current', 'previous')):
             raise ValueError('Unredacted vulnerability findings cannot be release assets')
         report['manifest'] = manifests[arch]
-    metadata = dict(build, digest='sha256:' + digest, platforms=platforms, resolved_cves=comparison['resolved_cves'])
+    source_index, source_digest = registry.index('sources-' + build['image_version'])
+    runtime_manifests(source_index)
+    expected_sources = set().union(*(archive_manifests(images / f'image-{a}/sources.tar') for a in PLATFORMS))
+    if {m['digest'] for m in source_index['manifests']} != expected_sources:
+        raise ValueError('Published source companion differs from verified source archives')
+    metadata = dict(build, digest='sha256:' + digest, platforms=platforms,
+                    resolved_cves=comparison['resolved_cves'],
+                    source_companion={'image': IMAGE + ':sources-' + build['image_version'], 'digest': 'sha256:' + source_digest})
     assets = Path('release-assets')
     assets.mkdir(exist_ok=True)
     save(assets / 'release.json', public_metadata(metadata))
@@ -419,7 +442,10 @@ def main():
     if args.command == 'revision': print(build['image_version'])
     elif args.command == 'inspect': inspect_image(args.image, args.arch, build)
     elif args.command == 'compare': scan_comparison(build, args.reports)
-    elif args.command == 'check': check_revision(state.Registry(IMAGE), build, args.images)
+    elif args.command == 'check':
+        registry = state.Registry(IMAGE)
+        check_revision(registry, build, args.images)
+        check_source_revision(registry, build, args.images)
     elif args.command == 'render': render(build, args.reports, state.Registry(IMAGE), args.images)
 
 

@@ -1,0 +1,20 @@
+BIRD is copyright CZ.NIC and its contributors. Upstream BIRD is licensed
+under GPL-2.0-or-later; its original notices are preserved in the source
+archive and /usr/share/licenses/bird.
+
+The BIRD programs in this image are conveyed under GPL-3.0-or-later, using
+the later-version option in the upstream grant. This accommodates the
+GPL-3.0-or-later Readline library used by birdc and Apache-2.0 OpenSSL.
+It does not change the license of separately distributed Alpine packages,
+including GPL-2.0-only BusyBox and apk-tools.
+
+libssh is dynamically linked and remains under its own LGPL/BSD terms.
+Users may replace it with an interface-compatible modified library.
+The corresponding source companion includes its source and Alpine patches.
+
+The source companion tag is recorded in app.tensilq.bird.sources. It uses
+the same immutable image revision and architecture. The companion is a
+source container, not an executable routing daemon. See README.md for
+extraction commands. Source and notice files retain their upstream terms.
+
+Packaging code is MIT-licensed; see /usr/share/licenses/bird3-docker/LICENSE.

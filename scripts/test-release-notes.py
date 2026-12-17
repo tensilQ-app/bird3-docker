@@ -193,12 +193,21 @@ class ComparisonTests(unittest.TestCase):
             directory.mkdir(parents=True)
             (directory / 'runtime-test.txt').write_text(f'PASS: linux/{arch} BIRD 3.4.1 (tests)')
             notes.save(directory / 'trivy.json', {'Results': [{'Vulnerabilities': []}]})
+            (directory / 'legal-test.txt').write_text(f'PASS: linux/{arch} license notices')
+            notes.save(directory / 'security-gate.json', {'schema': 1, 'architecture': arch, 'status': 'pass',
+                       'blocked': [], 'report_sha256': hashlib.sha256((directory / 'trivy.json').read_bytes()).hexdigest()})
         self.baseline = {'image': 'previous-index', 'platforms': {a: {'digest': a + '-previous'} for a in notes.PLATFORMS}}
         self.data = build(self.baseline)
         self.mutate_db = False
         self.fail_gate = False
+        self.patch_indexes = patch.object(notes.security_gate, 'verified_indexes', return_value=({'busybox': {'1-r2'}}, 'index'))
+        self.patch_compare = patch.object(notes.security_gate, 'compare', side_effect=lambda a, b: '=' if a == b else ('<' if a < b else '>'))
+        self.patch_indexes.start()
+        self.patch_compare.start()
 
     def tearDown(self):
+        self.patch_indexes.stop()
+        self.patch_compare.stop()
         os.chdir(self.old)
         self.tmp.cleanup()
 
@@ -219,6 +228,8 @@ class ComparisonTests(unittest.TestCase):
                 return
             previous = '-previous' in args[-1]
             findings = [{'PkgName': 'busybox', 'VulnerabilityID': 'CVE-2099-10000', 'Severity': 'HIGH', 'InstalledVersion': '1-r1', 'FixedVersion': '1-r2'}] if previous else []
+            if self.fail_gate and not previous:
+                findings.append({'PkgName': 'busybox', 'VulnerabilityID': 'CVE-2099-22222', 'Severity': 'HIGH', 'InstalledVersion': '1-r1', 'FixedVersion': '1-r2'})
             # An unfixed CVE remains in the new image but must never become a release asset.
             findings.append({'PkgName': 'busybox', 'VulnerabilityID': 'CVE-2099-99999', 'Severity': 'LOW', 'InstalledVersion': '1-r2'})
             report = {'Metadata': {'OS': {'Family': 'alpine', 'Name': '3.24.4'}}, 'Results': [{'Type': 'alpine', 'Packages': [{'Name': 'busybox', 'Version': '1-r1' if previous else '1-r2'}], 'Vulnerabilities': findings}]}
@@ -241,7 +252,7 @@ class ComparisonTests(unittest.TestCase):
             with self.assertRaises(ValueError): notes.scan_comparison(self.data, Path('reports'))
         self.assertFalse(Path('comparison.json').exists())
 
-    def test_strict_candidate_gate_is_never_relaxed(self):
+    def test_installable_candidate_fix_still_blocks(self):
         self.fail_gate = True
         with patch('builtins.print'), patch.object(notes, 'inspect_image'), patch.object(notes, 'command', side_effect=self.command):
             with self.assertRaises(ValueError): notes.scan_comparison(self.data, Path('reports'))

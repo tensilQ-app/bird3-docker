@@ -151,8 +151,10 @@ jobs:
           printf '%s' "$GH_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
           for arch in amd64 arm64; do
             skopeo copy --all --preserve-digests "oci-archive:images/image-$arch/image.tar" "docker://$image:$revision-$arch"
+            skopeo copy --all --preserve-digests "oci-archive:images/image-$arch/sources.tar" "docker://$image:sources-$revision-$arch"
           done
           docker buildx imagetools create -t "$image:$revision" "$image:$revision-amd64" "$image:$revision-arm64"
+          docker buildx imagetools create -t "$image:sources-$revision" "$image:sources-$revision-amd64" "$image:sources-$revision-arm64"
           docker buildx imagetools inspect --raw "$image:$revision" > manifest.json
           python3 - <<'PY'
           import json
@@ -175,6 +177,8 @@ jobs:
           for arch in amd64 arm64; do
             skopeo copy --src-authfile /tmp/anonymous/config.json --override-os linux --override-arch "$arch" \
               "docker://$IMAGE:$REVISION" "dir:/tmp/anonymous/$arch"
+            skopeo copy --src-authfile /tmp/anonymous/config.json --override-os linux --override-arch "$arch" \
+              "docker://$IMAGE:sources-$REVISION" "dir:/tmp/anonymous/sources-$arch"
           done
       - name: Prepare GitHub release notes and draft
         env:
@@ -243,3 +247,5 @@ jobs:
             release-assets/
             notes-gate-amd64.json
             notes-gate-arm64.json
+            notes-policy-amd64.json
+            notes-policy-arm64.json

@@ -3,3 +3,8 @@
 !bird.tar.gz
 !licenses/
 !licenses/**
+!LICENSE
+!source.json
+!scripts/
+!scripts/**
+**/__pycache__/

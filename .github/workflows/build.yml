@@ -41,6 +41,8 @@ jobs:
       - run: python3 scripts/test-rebuild-state.py
       - run: python3 scripts/test-retry-release.py
       - run: python3 scripts/test-release-notes.py
+      - run: python3 scripts/test-security-gate.py
+      - run: python3 scripts/test-licenses.py
       - run: bash -n scripts/test-image.sh
       - name: Verify official release signature and archive sources
         id: source
@@ -97,23 +99,38 @@ jobs:
             IMAGE_VERSION=${{ needs.source.outputs.image_version }}
             REVISION=${{ github.sha }}
             CREATED=${{ needs.source.outputs.created }}
+      - name: Export corresponding source companion from the same cached build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: sources
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=oci,dest=sources.tar
+          provenance: false
+          sbom: false
+          build-args: |
+            BIRD_VERSION=${{ needs.source.outputs.version }}
+            BIRD_SHA256=${{ needs.source.outputs.sha256 }}
+            IMAGE_VERSION=${{ needs.source.outputs.image_version }}
+            REVISION=${{ github.sha }}
       - name: Load exact OCI image for runtime checks
         run: |
           sudo apt-get update
           sudo apt-get install -y skopeo
           skopeo copy oci-archive:image.tar docker-daemon:bird3-test:${{ matrix.arch }}
+          skopeo copy oci-archive:sources.tar docker-daemon:bird3-sources:${{ matrix.arch }}
       - name: Verify image release metadata
         run: python3 scripts/release-notes.py inspect --arch '${{ matrix.arch }}' --image bird3-test:${{ matrix.arch }}
       - name: Native functional tests
         run: |
           bash scripts/test-image.sh bird3-test:${{ matrix.arch }} linux/${{ matrix.arch }} '${{ needs.source.outputs.version }}' 2>&1 | tee runtime-test.txt
           grep -F 'PASS: linux/${{ matrix.arch }} BIRD ${{ needs.source.outputs.version }} ' runtime-test.txt
-      - name: Trivy security gate
+      - name: Verify licenses and corresponding source
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" \
-            aquasec/trivy:0.76.1 image --scanners vuln --ignore-unfixed \
-            --severity HIGH,CRITICAL --exit-code 1 --format json --output /work/trivy.json \
-            bird3-test:${{ matrix.arch }}
+          python3 scripts/test-legal-image.py bird3-test:${{ matrix.arch }} bird3-sources:${{ matrix.arch }} '${{ matrix.arch }}' 2>&1 | tee legal-test.txt
+          grep -F 'PASS: linux/${{ matrix.arch }} license notices' legal-test.txt
+      - name: Trivy security gate
+        run: python3 scripts/security-gate.py --image bird3-test:${{ matrix.arch }} --arch '${{ matrix.arch }}' --report trivy.json --receipt security-gate.json
       - name: Preserve reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -124,11 +141,15 @@ jobs:
           path: |
             runtime-test.txt
             trivy.json
+            security-gate.json
+            legal-test.txt
       - name: Preserve successfully tested OCI archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ matrix.arch }}
           retention-days: 7
           overwrite: true
-          path: image.tar
+          path: |
+            image.tar
+            sources.tar
           compression-level: 0

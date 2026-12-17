@@ -2,10 +2,10 @@ name: CI
 on:
   workflow_dispatch:
   pull_request:
-    paths-ignore: ['**/*.md', LICENSE]
+    paths-ignore: ['**/*.md']
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', LICENSE]
+    paths-ignore: ['**/*.md']
 permissions:
   contents: read
 jobs:

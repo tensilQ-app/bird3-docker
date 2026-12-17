@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/security.yml
       - scripts/rebuild-state.py
+      - scripts/security-gate.py
 permissions:
   contents: read
 defaults:
@@ -40,6 +41,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Pull the published architecture anonymously
         env:
           IMAGE: ${{ needs.resolve.outputs.image }}
@@ -48,14 +50,13 @@ jobs:
       - name: Scan with a fresh Trivy vulnerability database
         env:
           IMAGE: ${{ needs.resolve.outputs.image }}
-        run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" \
-            aquasec/trivy:0.76.1 image --scanners vuln --ignore-unfixed \
-            --severity HIGH,CRITICAL --exit-code 1 --format json --output /work/trivy.json "$IMAGE"
+        run: python3 scripts/security-gate.py --image "$IMAGE" --arch '${{ matrix.arch }}' --report trivy.json --receipt security-gate.json
       - name: Preserve the scan report even on failure
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: published-trivy-${{ matrix.arch }}
-          path: trivy.json
+          path: |
+            trivy.json
+            security-gate.json
           retention-days: 7

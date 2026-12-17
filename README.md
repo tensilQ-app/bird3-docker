@@ -112,7 +112,7 @@ Updates are checked daily. Images are rebuilt only when a stable BIRD 3 release,
 
 ## Security and verification
 
-Official CZ.NIC source tags are verified using the pinned BIRD OpenPGP release key before building. Both architectures must pass native runtime tests and Trivy scanning before publication. HIGH/CRITICAL vulnerabilities with available fixes block publication; failed builds leave the existing `latest` unchanged.
+Official CZ.NIC source tags are verified using the pinned BIRD OpenPGP release key before building. Both architectures must pass native runtime tests and Trivy scanning before publication. HIGH/CRITICAL vulnerabilities block publication when a corrected package is available in the verified official Alpine 3.24 repository for the affected architecture. A fix recorded by Trivy but not yet published for that architecture does not hold back other updates. Such findings remain in diagnostic scan reports. Scanner or repository-verification errors block publication; failed builds leave the existing `latest` unchanged.
 
 Images include SPDX SBOMs and build provenance. Inspect the multi-platform manifest with:
 
@@ -126,20 +126,48 @@ Runtime checks cover configuration parsing, daemon startup, the Unix socket, `bi
 
 ## Licensing and corresponding source
 
-BIRD is maintained by **CZ.NIC and its contributors** and licensed under **GPL-2.0-or-later**. Its existing copyright and source notices remain intact. The BMP component's upstream license notice is retained. Repository packaging, automation and examples are MIT-licensed; see [LICENSE](LICENSE). MIT does not replace BIRD's GPL or any dependency license.
+Upstream **BIRD is GPL-2.0-or-later**, copyright **CZ.NIC and its contributors**. Its original notices, including the BMP component notice, are preserved. The BIRD programs in this image are distributed under **GPL-3.0-or-later**, using upstream's later-version option to accommodate GPLv3 Readline and Apache-2.0 OpenSSL. Repository packaging, automation and examples are **MIT-licensed**; see [LICENSE](LICENSE). This does not relicense BIRD or independently distributed third-party components.
 
-The **exact corresponding BIRD source archive** is included in every runtime image at `/usr/share/bird/source.tar.gz`, together with `/usr/share/bird/Dockerfile` build instructions. Extract it without launching the daemon:
+The image includes license texts and original available copyright/NOTICE files under `/usr/share/licenses`, including exact package/source identities in `/usr/share/licenses/dependencies/inventory.json`. Original dependency notices are stored in `/usr/share/licenses/dependencies/notices.tar.gz` to avoid thousands of small files in the runtime image; extract them with `tar -xzf notices.tar.gz` after copying the archive. Some Alpine configuration/key packages provide no separate copyright file; their original recipe directories and inline notices are preserved rather than inventing attribution. License declarations come from the exact APK package records.
+
+| Component | License |
+| --- | --- |
+| BusyBox, apk-tools, Alpine baselayout, scanelf | GPL-2.0-only |
+| Readline | GPL-3.0-or-later |
+| libssh | LGPL-2.1-or-later and BSD notices |
+| OpenSSL | Apache-2.0 |
+| musl and utilities | MIT; some utilities also BSD/GPL |
+| ncurses | X11 |
+| zlib | Zlib |
+| CA certificates | MPL-2.0 and MIT |
+| Alpine keys and release data | MIT |
+
+libssh remains dynamically linked; users may replace it with an interface-compatible modified library. See the original component notices for the applicable terms.
+
+The exact BIRD source is included at `/usr/share/bird/source.tar.gz`, with its Dockerfile at `/usr/share/bird/Dockerfile`. Extract the notices or source without starting BIRD:
 
 ```sh
 id=$(docker create ghcr.io/tensilq-app/bird3:3)
+docker cp "$id:/usr/share/licenses" ./bird3-licenses
 docker cp "$id:/usr/share/bird/source.tar.gz" ./bird-source.tar.gz
 docker cp "$id:/usr/share/bird/Dockerfile" ./Dockerfile
 docker rm "$id"
 ```
 
-Official sources are also available from [CZ.NIC GitLab](https://gitlab.nic.cz/labs/bird/) at the recorded signed tag/commit. The unmodified source, this Dockerfile and recorded build arguments describe the BIRD build. Included source intentionally adds a small amount to image size to keep it available with each distributed binary.
+Each new image revision also has a **non-executable source companion** in the same public GHCR package, with the same AMD64/ARM64 platforms. It contains the exact dependency source files, Alpine patches, configuration and build recipes, covering both the runtime package set and older versions still present in inherited Alpine layers. Downloads are checked against the pinned APKBUILD SHA-512 values. The companion also contains BIRD sources, packaging scripts, original notices, source provenance and a complete SHA-256 file manifest. Large dependency sources are kept out of the runtime image.
 
-Third-party components keep their own licenses: Alpine/musl and ncurses use permissive licenses; BusyBox uses GPL-2.0; readline uses GPL-3.0-or-later; libssh uses LGPL-2.1-or-later; OpenSSL uses Apache-2.0; the CA certificate collection contains Mozilla-licensed material. Transitive packages may add other licenses. Consult the exact image's `/lib/apk/db/installed`, common license texts in `/usr/share/licenses`, SBOM, and [Alpine package/source records](https://pkgs.alpinelinux.org/) for the package versions and corresponding sources. These notices are informational and do not relicense third-party components.
+Use the source reference recorded in the runtime image so it matches your exact revision:
+
+```sh
+image=ghcr.io/tensilq-app/bird3:3
+docker pull "$image"
+sources=$(docker image inspect --format '{{ index .Config.Labels "app.tensilq.bird.sources" }}' "$image")
+id=$(docker create "$sources" /unused)
+docker cp "$id:/sources" ./bird3-corresponding-source
+docker rm "$id"
+```
+
+The source tag is `sources-<image_revision>` and is also linked from its GitHub Release. The placeholder `/unused` is never executed. Source companions are available with releases produced by this licensing pipeline; older images without the source label predate it. Upstream [BIRD](https://gitlab.nic.cz/labs/bird/) and [Alpine](https://pkgs.alpinelinux.org/) remain the authoritative projects. An SBOM or a generic upstream link alone does not replace corresponding-source distribution.
 
 ## Security and support
 
