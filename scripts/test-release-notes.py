@@ -126,6 +126,7 @@ class DisclosureTests(unittest.TestCase):
                     'platforms': {'amd64': {'labels': {notes.VERSION_LABEL: '3.4.0', notes.REVISION_LABEL: 'a' * 40}}}}
         data = dict(build(baseline), digest='sha256:' + '2' * 64, **notes.safe_comparison(self.platforms))
         text = notes.body(data)
+        self.assertIn('## Resolved CVEs', text)
         self.assertIn('CVE-2099-10000', text)
         for secret in ('CVE-2099-20000', 'CVE-2099-30000', 'CVE-2099-40000', 'Newly detected'):
             self.assertNotIn(secret, text)
@@ -137,8 +138,23 @@ class DisclosureTests(unittest.TestCase):
         data = build()
         data.update(digest='sha256:' + '2' * 64, platforms={'amd64': platform('amd64', [], []), 'arm64': platform('arm64', [], [])}, resolved_cves=[])
         text = notes.body(data)
-        self.assertIn('no fixed-CVE comparison is claimed', text)
-        self.assertNotIn('### No longer detected', text)
+        self.assertNotRegex(text, r'(?i)CVE|vulnerabilit|Trivy|HIGH/CRITICAL')
+        for report in data['platforms'].values():
+            report['manifest'] = 'sha256:' + '3' * 64
+        self.assertNotIn('resolved_cves', notes.public_metadata(data))
+
+    def test_empty_resolved_list_omits_section_and_json_field(self):
+        baseline = {'image': notes.IMAGE + '@sha256:' + '1' * 64,
+                    'platforms': {'amd64': {'labels': labels(build())}}}
+        old = [self.partial, self.remaining]
+        platforms = {'amd64': platform('amd64', old, [self.remaining]),
+                     'arm64': platform('arm64', old, old)}
+        data = dict(build(baseline), digest='sha256:' + '2' * 64, **notes.safe_comparison(platforms))
+        self.assertEqual(data['resolved_cves'], [])
+        self.assertNotRegex(notes.body(data), r'(?i)CVE|vulnerabilit|Trivy|HIGH/CRITICAL')
+        for report in data['platforms'].values():
+            report['manifest'] = 'sha256:' + '3' * 64
+        self.assertNotIn('resolved_cves', notes.public_metadata(data))
 
     def test_public_json_omits_unchanged_component_inventory(self):
         data = dict(build({'image': 'previous'}), digest='sha256:' + '2' * 64, **notes.safe_comparison(self.platforms))

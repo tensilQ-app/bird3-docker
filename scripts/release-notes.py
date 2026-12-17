@@ -316,19 +316,15 @@ def body(metadata):
         lines += ['| ' + ' | '.join(code(v) for v in row) + ' |' for row in changes]
     elif baseline:
         lines += ['', 'No runtime APK package version changes were detected.']
-    lines += ['', '## Vulnerabilities', '', 'Previous and new images are compared using the same fresh Trivy database snapshot for each architecture.'] if baseline else ['', '## Vulnerabilities', '', 'The new image was scanned; there is no previous-image baseline, so no fixed-CVE comparison is claimed.']
     removed = metadata.get('resolved_cves', [])
     if removed:
-        lines += ['', '### No longer detected on either architecture', '',
+        lines += ['', '## Resolved CVEs', '',
+                  'No longer detected on either architecture using the same Trivy database for the previous and new images.', '',
                   '| Vulnerability | Component | Previously detected on |', '| --- | --- | --- |']
         lines += [f'| {code(item["id"])} | {code(item["package"])} | {", ".join(item["previous_architectures"])} |' for item in removed]
-    elif baseline:
-        lines += ['', 'No fully resolved CVEs are listed for this comparison.']
     lines += ['', '## Verification', '', '- Native BIRD startup, configuration, IPv4/IPv6 routes, Unix socket, birdc and graceful shutdown passed on both platforms.',
-              '- HIGH/CRITICAL findings block publication when a corrected package is available in the verified official Alpine repository for the affected architecture.',
               '- Anonymous downloads of both architectures were verified.',
-              '- SPDX SBOM and BuildKit provenance are attached to the OCI index.',
-              '- Release metadata includes changed package versions, database fingerprints and fully resolved CVEs. Remaining or newly detected vulnerability lists are not included in release notes or assets. A successful scan is not a guarantee of absence of vulnerabilities.']
+              '- SPDX SBOM and BuildKit provenance are attached to the OCI index.']
     if metadata.get('source_companion'):
         lines += ['', '## Licenses and corresponding source', '', 'Original third-party notices are included in the runtime image. Exact Alpine source inputs, patches and build recipes, including inherited base-layer versions, are available in the non-executable source companion:', '', '`' + metadata['source_companion']['image'] + '`', '', 'See the repository README for extraction instructions.']
     return '\n'.join(lines).rstrip() + '\n'
@@ -336,7 +332,9 @@ def body(metadata):
 
 def public_metadata(metadata):
     # Publish changed component versions only, not an inventory of unchanged components.
-    public = {key: metadata[key] for key in ('schema', 'image_version', 'source', 'revision', 'created', 'run_url', 'digest', 'resolved_cves', 'source_companion') if key in metadata}
+    public = {key: metadata[key] for key in ('schema', 'image_version', 'source', 'revision', 'created', 'run_url', 'digest', 'source_companion') if key in metadata}
+    if metadata.get('resolved_cves'):
+        public['resolved_cves'] = metadata['resolved_cves']
     public['previous_image'] = metadata['baseline']['image'] if metadata['baseline'] else None
     public['platforms'] = {}
     for arch, report in metadata['platforms'].items():
