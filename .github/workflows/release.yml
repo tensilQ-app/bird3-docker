@@ -209,6 +209,7 @@ jobs:
         if: always()
         with:
           name: release-metadata
+          overwrite: true
           path: |
             manifest.json
             release.txt

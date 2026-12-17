@@ -37,6 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 scripts/test-release.py
       - run: python3 scripts/test-rebuild-state.py
+      - run: python3 scripts/test-retry-release.py
       - run: bash -n scripts/test-image.sh
       - name: Verify official release signature and archive sources
         id: source
@@ -47,6 +48,7 @@ jobs:
         with:
           name: verified-source
           retention-days: 7
+          overwrite: true
           path: |
             bird.tar.gz
             source.json
@@ -106,6 +108,7 @@ jobs:
         with:
           name: reports-${{ matrix.arch }}
           retention-days: 7
+          overwrite: true
           path: |
             runtime-test.txt
             trivy.json
@@ -114,5 +117,6 @@ jobs:
         with:
           name: image-${{ matrix.arch }}
           retention-days: 7
+          overwrite: true
           path: image.tar
           compression-level: 0
