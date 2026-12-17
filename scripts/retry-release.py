@@ -28,7 +28,10 @@ TRANSIENT = re.compile(
 SECURITY_ERROR = re.compile(
     r'BADSIG|ERRSIG|EXPKEYSIG|REVKEYSIG|KEYEXPIRED|invalid signature|checksum mismatch'
     r'|checksum did not match|digest mismatch|not signed by the pinned|unexpected (?:signer|release key)'
-    r'|certificate verify failed|certificate verification failed|x509:|SECURITY_POLICY_BLOCK', re.I)
+    r'|certificate verify failed|certificate verification failed|CERTIFICATE_VERIFY_FAILED|x509:'
+    r'|Command[^\n]*verify-tag|computed checksum[^\n]*(?:NOT match|mismatch)'
+    r'|digest (?:validation|verification) failed|failed to verify (?:checksum|signature|digest)'
+    r'|Signed VERSION does not match|SECURITY_POLICY_BLOCK', re.I)
 TRANSPORT_STEPS = {
     'Discover the official stable release without compiling',
     'Compare base image and resolved build and runtime APK packages',
@@ -203,21 +206,26 @@ def timestamp(value):
 
 def eligible(api, run_id):
     run = api.get(f'actions/runs/{run_id}')
-    workflow = api.get('actions/workflows/release.yml')
+    workflows = {api.get(f'actions/workflows/{name}')['id']: name for name in ('release.yml', 'ci.yml')}
+    filename = workflows.get(run.get('workflow_id'))
+    if filename is None:
+        return run, 'Not a Release or its main-branch CI gate'
+    workflow = api.get(f'actions/workflows/{filename}')
     head = api.get('git/ref/heads/main')['object']['sha']
-    latest = api.get('actions/workflows/release.yml/runs?branch=main&per_page=1')['workflow_runs']
+    latest = api.get(f'actions/workflows/{filename}/runs?branch=main&per_page=1')['workflow_runs']
+    events = {'push', 'workflow_dispatch'} if filename == 'ci.yml' else {'schedule', 'workflow_dispatch', 'workflow_run'}
     trusted = (run.get('repository', {}).get('full_name') == REPO
                and run.get('head_repository', {}).get('full_name') == REPO
                and run.get('head_branch') == 'main'
                and run.get('workflow_id') == workflow['id']
                and workflow.get('state') == 'active'
-               and run.get('event') in {'schedule', 'workflow_dispatch', 'workflow_run'}
+               and run.get('event') in events
                and run.get('head_sha') == head
                and latest and latest[0]['id'] == run_id)
     if not trusted:
-        return run, 'Run is stale, superseded, disabled or outside trusted main Release'
+        return run, 'Run is stale, superseded, disabled or outside trusted main delivery workflows'
     if run.get('status') != 'completed' or run.get('conclusion') != 'failure':
-        return run, 'Release is not a completed failure'
+        return run, 'Run is not a completed failure'
     if not 1 <= run.get('run_attempt', 0) < MAX_ATTEMPTS:
         return run, 'Automatic retry limit reached (maximum three total attempts)'
     return run, ''
@@ -231,15 +239,29 @@ def note(message):
             print(message, file=out)
 
 
+def select_run(api):
+    head = api.get('git/ref/heads/main')['object']['sha']
+    for filename in ('release.yml', 'ci.yml'):
+        latest = api.get(f'actions/workflows/{filename}/runs?branch=main&per_page=1')['workflow_runs']
+        if not latest or latest[0].get('head_sha') != head:
+            continue
+        run = latest[0]
+        if run.get('status') != 'completed':
+            note('A current delivery workflow is still running; defer this check.')
+            return None
+        if run.get('conclusion') == 'failure':
+            return run['id']
+    return None
+
+
 def retry_release(api, run_id=None, now=None):
     # The hourly coordinator queues one attempt and exits; no runner sleeps for hours.
     now = datetime.now(timezone.utc).timestamp() if now is None else now
     if not run_id:
-        latest = api.get('actions/workflows/release.yml/runs?branch=main&per_page=1')['workflow_runs']
-        if not latest:
-            note('No Release run to inspect.')
+        run_id = select_run(api)
+        if run_id is None:
+            note('No failed current Release or blocking CI run to inspect.')
             return
-        run_id = latest[0]['id']
     run, stop = eligible(api, run_id)
     if stop:
         note(stop)
@@ -266,7 +288,7 @@ def retry_release(api, run_id=None, now=None):
         api.rerun_all(run_id)
     else:
         api.rerun_failed(run_id)
-    note(f'Requested Release attempt {attempt + 1}/{MAX_ATTEMPTS}; no security gate is bypassed.')
+    note(f'Requested delivery attempt {attempt + 1}/{MAX_ATTEMPTS}; no security gate is bypassed.')
 
 
 def main():

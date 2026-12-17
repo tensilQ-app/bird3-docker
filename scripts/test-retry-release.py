@@ -49,7 +49,7 @@ class ClassifierTests(unittest.TestCase):
         self.assertTrue(retry.classify_step('Verify official release signature and archive sources', 'The requested URL returned error: 403')[0])
 
     def test_verification_failure_overrides_transport(self):
-        for message in ('BADSIG', 'checksum mismatch', 'artifact digest mismatch', 'x509: certificate signed by unknown authority', 'certificate verify failed'):
+        for message in ('BADSIG', 'checksum mismatch', 'artifact digest mismatch', 'x509: certificate signed by unknown authority', 'certificate verify failed', 'CERTIFICATE_VERIFY_FAILED', "Command ['git', 'verify-tag'] returned non-zero exit status 1", 'sha256sum: WARNING: 1 computed checksum did NOT match'):
             self.assertFalse(retry.classify_step('Build OCI archive with SBOM and provenance', 'HTTP 503\n' + message)[0])
 
     def test_tests_are_never_retried(self):
@@ -151,7 +151,7 @@ class PackageTests(unittest.TestCase):
 class EligibilityTests(unittest.TestCase):
     def check(self, candidate, latest=42):
         api = Mock()
-        api.get.side_effect = [candidate, {'id': 7, 'state': 'active'}, {'object': {'sha': 'current'}}, {'workflow_runs': [{'id': latest}]}]
+        api.get.side_effect = [candidate, {'id': 7}, {'id': 9}, {'id': candidate['workflow_id'], 'state': 'active'}, {'object': {'sha': 'current'}}, {'workflow_runs': [{'id': latest}]}]
         return retry.eligible(api, 42)[1]
 
     def test_only_current_trusted_release_under_budget(self):
@@ -159,6 +159,30 @@ class EligibilityTests(unittest.TestCase):
         for candidate in (run(head_sha='old'), run(head_branch='feature'), run(workflow_id=8), run(event='pull_request'), run(head_repository={'full_name': 'fork/repo'}), run(conclusion='cancelled'), run(attempt=3), run(status='in_progress')):
             self.assertTrue(self.check(candidate))
         self.assertTrue(self.check(run(), latest=43))
+        self.assertEqual(self.check(run(workflow_id=9, event='push')), '')
+        self.assertTrue(self.check(run(workflow_id=9, event='pull_request')))
+
+
+class SelectionTests(unittest.TestCase):
+    def test_failed_ci_recovers_when_release_was_skipped(self):
+        api = Mock()
+        api.get.side_effect = [{'object': {'sha': 'current'}},
+                               {'workflow_runs': [run(conclusion='success')]},
+                               {'workflow_runs': [run(workflow_id=9, event='push')]}]
+        self.assertEqual(retry.select_run(api), 42)
+
+    def test_running_release_prevents_duplicate_work(self):
+        api = Mock()
+        api.get.side_effect = [{'object': {'sha': 'current'}},
+                               {'workflow_runs': [run(status='in_progress')]}]
+        self.assertIsNone(retry.select_run(api))
+
+    def test_old_commit_is_not_rebuilt(self):
+        api = Mock()
+        api.get.side_effect = [{'object': {'sha': 'current'}},
+                               {'workflow_runs': [run(head_sha='old')]},
+                               {'workflow_runs': []}]
+        self.assertIsNone(retry.select_run(api))
 
 
 class CoordinatorTests(unittest.TestCase):
