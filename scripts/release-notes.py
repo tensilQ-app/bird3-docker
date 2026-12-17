@@ -386,7 +386,14 @@ def existing_release(tag):
     if result.returncode == 0:
         return json.loads(result.stdout)
     if '(HTTP 404)' in result.stderr:
-        return None
+        # Unpublished drafts may have an untagged URL and no refs/tags entry yet.
+        # The authenticated release collection includes them; the tag endpoint does not.
+        pages = json.loads(command('gh', 'api', '--paginate', '--slurp',
+                                   f'repos/{REPO}/releases?per_page=100', capture=True))
+        matches = [release for page in pages for release in page if release.get('tag_name') == tag]
+        if len(matches) > 1:
+            raise ValueError('Ambiguous GitHub release draft identity')
+        return matches[0] if matches else None
     raise subprocess.CalledProcessError(result.returncode, result.args, output=result.stdout, stderr=result.stderr)
 
 

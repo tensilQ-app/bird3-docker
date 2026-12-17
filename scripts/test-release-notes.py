@@ -277,6 +277,21 @@ class ComparisonTests(unittest.TestCase):
         command.assert_not_called()
 
 
+class DraftLookupTests(unittest.TestCase):
+    def test_draft_without_published_tag_is_found_in_authenticated_collection(self):
+        missing = Mock(returncode=1, stderr='gh: Not Found (HTTP 404)', stdout='', args=['gh'])
+        draft = {'tag_name': '3.4.1-r68.1', 'draft': True, 'id': 123}
+        with patch.object(notes.subprocess, 'run', return_value=missing), patch.object(notes, 'command', return_value=json.dumps([[draft]])):
+            self.assertEqual(notes.existing_release('3.4.1-r68.1'), draft)
+            self.assertIsNone(notes.existing_release('3.4.1-r99.1'))
+
+    def test_ambiguous_drafts_fail_closed(self):
+        missing = Mock(returncode=1, stderr='gh: Not Found (HTTP 404)', stdout='', args=['gh'])
+        draft = {'tag_name': '3.4.1-r68.1', 'draft': True}
+        with patch.object(notes.subprocess, 'run', return_value=missing), patch.object(notes, 'command', return_value=json.dumps([[draft, draft]])):
+            with self.assertRaises(ValueError): notes.existing_release('3.4.1-r68.1')
+
+
 class PublishingTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
