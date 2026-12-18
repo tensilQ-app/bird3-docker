@@ -87,11 +87,11 @@ def prepare(source, env, registry):
     version = source['version']
     if not re.fullmatch(r'3\.\d+\.\d+', version):
         raise ValueError('Expected stable BIRD 3 version')
-    number, attempt, run_id = (env[k] for k in ('GITHUB_RUN_NUMBER', 'GITHUB_RUN_ATTEMPT', 'GITHUB_RUN_ID'))
-    if not all(re.fullmatch(r'[1-9]\d*', v) for v in (number, attempt, run_id)) or not re.fullmatch(r'[a-f0-9]{40}', env['GITHUB_SHA']):
+    attempt, run_id = (env[k] for k in ('GITHUB_RUN_ATTEMPT', 'GITHUB_RUN_ID'))
+    if not all(re.fullmatch(r'[1-9]\d*', v) for v in (attempt, run_id)) or not re.fullmatch(r'[a-f0-9]{40}', env['GITHUB_SHA']):
         raise ValueError('Invalid build identity')
     # This is emitted by the source job once, so partial retries keep the same identity.
-    return {'schema': 1, 'image_version': f'{version}-r{number}.{attempt}', 'source': source,
+    return {'schema': 1, 'image_version': f'{version}-r{run_id}.{attempt}', 'source': source,
             'revision': env['GITHUB_SHA'], 'created': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'run_url': f'https://github.com/{REPO}/actions/runs/{run_id}',
             'baseline': read_baseline(registry, baseline_tag(source))}
@@ -298,10 +298,10 @@ def body(metadata):
                 lines += [f'- [Official upstream source changes](https://github.com/CZ-NIC/bird/compare/{old_source}...{metadata["source"]["commit"]}).']
         old_revision = old_labels.get(REVISION_LABEL, '')
         if old_revision != metadata['revision']:
-            if re.fullmatch(r'[a-f0-9]{40}', old_revision):
+            if re.fullmatch(r'[a-f0-9]{40}', old_revision) and subprocess.run(['git', 'merge-base', '--is-ancestor', old_revision, metadata['revision']], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
                 lines += [f'- [Packaging changes](https://github.com/{REPO}/compare/{old_revision}...{metadata["revision"]}).']
             else:
-                lines += [f'- [Packaging revision](https://github.com/{REPO}/commit/{metadata["revision"]}); the previous image has no packaging revision label.']
+                lines += [f'- [Packaging revision](https://github.com/{REPO}/commit/{metadata["revision"]}).']
     else:
         lines += ['No previous image is available for comparison. This is the first published build for this release line.']
     changes = []

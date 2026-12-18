@@ -77,9 +77,9 @@ class IdentityTests(unittest.TestCase):
         registry.index.side_effect = urllib.error.HTTPError('https://ghcr.io', 404, 'missing', {}, None)
         env = {'GITHUB_RUN_NUMBER': '62', 'GITHUB_RUN_ATTEMPT': '1', 'GITHUB_RUN_ID': '123', 'GITHUB_SHA': 'd' * 40}
         data = notes.prepare(source(), env, registry)
-        self.assertEqual(data['image_version'], '3.4.1-r62.1')
+        self.assertEqual(data['image_version'], '3.4.1-r123.1')
         self.assertIsNone(data['baseline'])
-        self.assertEqual(notes.prepare(source(), dict(env, GITHUB_RUN_ATTEMPT='2'), registry)['image_version'], '3.4.1-r62.2')
+        self.assertEqual(notes.prepare(source(), dict(env, GITHUB_RUN_ATTEMPT='2'), registry)['image_version'], '3.4.1-r123.2')
 
     def test_registry_failure_is_not_a_missing_baseline(self):
         registry = Mock()

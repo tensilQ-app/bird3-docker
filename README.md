@@ -98,7 +98,7 @@ Host networking has Linux-specific semantics. Bridge, macvlan, or another contai
 | `3.4.0` | Most recent successful build of that upstream version |
 | `3.4` | Latest stable patch in the selected minor series |
 | `3`, `latest` | Latest stable BIRD 3 |
-| `3.4.0-rN.A` | Retained rebuild revision: workflow run number N, source preparation attempt A |
+| `3.4.0-rN.A` | Retained rebuild revision: workflow run ID N, source preparation attempt A (older revisions use the workflow run number) |
 
 Version examples are illustrative. All ordinary version aliases can move when dependencies are refreshed. Revision tags are not intentionally overwritten; registry administrators can still delete or change tags. **Pin the multi-platform digest** for immutable deployments:
 
