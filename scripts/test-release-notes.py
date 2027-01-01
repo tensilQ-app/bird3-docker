@@ -156,6 +156,36 @@ class DisclosureTests(unittest.TestCase):
             report['manifest'] = 'sha256:' + '3' * 64
         self.assertNotIn('resolved_cves', notes.public_metadata(data))
 
+    def test_unchanged_release_omits_empty_sections(self):
+        baseline = {'image': notes.IMAGE + '@sha256:' + '1' * 64,
+                    'platforms': {'amd64': {'labels': labels(build())}}}
+        platforms = {arch: platform(arch, [], []) for arch in notes.PLATFORMS}
+        for report in platforms.values():
+            report['previous'] = copy.deepcopy(report['current'])
+        data = dict(build(baseline), digest='sha256:' + '2' * 64, **notes.safe_comparison(platforms))
+        text = notes.body(data)
+        self.assertIn('## Image', text)
+        self.assertNotIn('## Changes', text)
+        self.assertNotIn('Compared with', text)
+        self.assertNotIn('No runtime', text)
+        self.assertNotIn('## Verification', text)
+        self.assertNotIn('## Resolved CVEs', text)
+
+    def test_only_resolved_cves_do_not_create_empty_changes_section(self):
+        baseline = {'image': notes.IMAGE + '@sha256:' + '1' * 64,
+                    'platforms': {'amd64': {'labels': labels(build())}}}
+        platforms = {arch: platform(arch, [self.resolved], []) for arch in notes.PLATFORMS}
+        for report in platforms.values():
+            report['previous']['packages'] = dict(report['current']['packages'])
+            report['previous']['alpine'] = report['current']['alpine']
+        data = dict(build(baseline), digest='sha256:' + '2' * 64, **notes.safe_comparison(platforms))
+        text = notes.body(data)
+        self.assertIn('## Resolved CVEs', text)
+        self.assertIn(self.resolved['id'], text)
+        self.assertNotIn('## Changes', text)
+        self.assertNotIn('Trivy', text)
+        self.assertNotIn('database', text)
+
     def test_public_json_omits_unchanged_component_inventory(self):
         data = dict(build({'image': 'previous'}), digest='sha256:' + '2' * 64, **notes.safe_comparison(self.platforms))
         for report in data['platforms'].values():

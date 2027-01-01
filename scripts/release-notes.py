@@ -285,46 +285,42 @@ def body(metadata):
     lines = [MARKER, '', '## Image', '', f'- Image: {code(IMAGE + ":" + tag)}',
              f'- BIRD: {code(version)}', f'- Digest: {code(metadata["digest"])}',
              '- Platforms: `linux/amd64`, `linux/arm64`',
-             f'- [Build and test results]({metadata["run_url"]})', '', '## Changes', '']
+             f'- [Build and test results]({metadata["run_url"]})']
+    changes_lines = []
     baseline = metadata['baseline']
     if baseline:
-        lines += [f'Compared with {code(baseline["image"])}.', '']
         old_labels = baseline['platforms']['amd64']['labels']
         old_version = old_labels.get(BIRD_LABEL, old_labels.get(VERSION_LABEL, 'unknown'))
-        if old_version != version:
-            lines += [f'- BIRD: {code(old_version)} → {code(version)}.']
+        if old_version != 'unknown' and old_version != version:
+            changes_lines += [f'- BIRD: {code(old_version)} → {code(version)}.']
             old_source = old_labels.get('cz.nic.bird.source.commit', '')
             if re.fullmatch(r'[a-f0-9]{40}', old_source):
-                lines += [f'- [Official upstream source changes](https://github.com/CZ-NIC/bird/compare/{old_source}...{metadata["source"]["commit"]}).']
+                changes_lines += [f'- [Official upstream source changes](https://github.com/CZ-NIC/bird/compare/{old_source}...{metadata["source"]["commit"]}).']
         old_revision = old_labels.get(REVISION_LABEL, '')
-        if old_revision != metadata['revision']:
+        if old_revision and old_revision != metadata['revision']:
             if re.fullmatch(r'[a-f0-9]{40}', old_revision) and subprocess.run(['git', 'merge-base', '--is-ancestor', old_revision, metadata['revision']], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-                lines += [f'- [Packaging changes](https://github.com/{REPO}/compare/{old_revision}...{metadata["revision"]}).']
+                changes_lines += [f'- [Packaging changes](https://github.com/{REPO}/compare/{old_revision}...{metadata["revision"]}).']
             else:
-                lines += [f'- [Packaging revision](https://github.com/{REPO}/commit/{metadata["revision"]}).']
-    else:
-        lines += ['No previous image is available for comparison. This is the first published build for this release line.']
+                changes_lines += [f'- [Packaging revision](https://github.com/{REPO}/commit/{metadata["revision"]}).']
     changes = []
     for arch, report in sorted(metadata['platforms'].items()):
         current, previous = report['current'], report['previous']
-        if previous:
+        if baseline and previous:
             if current['alpine'] != previous['alpine']:
-                lines += [f'- Alpine ({arch}): {code(previous["alpine"])} → {code(current["alpine"])}.']
+                changes_lines += [f'- Alpine ({arch}): {code(previous["alpine"])} → {code(current["alpine"])}.']
             changes += [(arch, *entry) for entry in package_changes(previous['packages'], current['packages'])]
     if changes:
-        lines += ['', '### Alpine runtime package versions', '', '| Architecture | Package | Previous | New |', '| --- | --- | --- | --- |']
-        lines += ['| ' + ' | '.join(code(v) for v in row) + ' |' for row in changes]
-    elif baseline:
-        lines += ['', 'No runtime APK package version changes were detected.']
+        if changes_lines:
+            changes_lines += ['']
+        changes_lines += ['### Alpine runtime package versions', '', '| Architecture | Package | Previous | New |', '| --- | --- | --- | --- |']
+        changes_lines += ['| ' + ' | '.join(code(v) for v in row) + ' |' for row in changes]
+    if changes_lines:
+        lines += ['', '## Changes', '', f'Compared with {code(baseline["image"])}.', '', *changes_lines]
     removed = metadata.get('resolved_cves', [])
     if removed:
         lines += ['', '## Resolved CVEs', '',
-                  'No longer detected on either architecture using the same Trivy database for the previous and new images.', '',
                   '| Vulnerability | Component | Previously detected on |', '| --- | --- | --- |']
         lines += [f'| {code(item["id"])} | {code(item["package"])} | {", ".join(item["previous_architectures"])} |' for item in removed]
-    lines += ['', '## Verification', '', '- Native BIRD startup, configuration, IPv4/IPv6 routes, Unix socket, birdc and graceful shutdown passed on both platforms.',
-              '- Anonymous downloads of both architectures were verified.',
-              '- SPDX SBOM and BuildKit provenance are attached to the OCI index.']
     if metadata.get('source_companion'):
         lines += ['', '## Licenses and corresponding source', '', 'Original third-party notices are included in the runtime image. Exact Alpine source inputs, patches and build recipes, including inherited base-layer versions, are available in the non-executable source companion:', '', '`' + metadata['source_companion']['image'] + '`', '', 'See the repository README for extraction instructions.']
     return '\n'.join(lines).rstrip() + '\n'
