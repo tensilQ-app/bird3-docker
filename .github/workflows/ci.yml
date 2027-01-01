@@ -2,10 +2,22 @@ name: CI
 on:
   workflow_dispatch:
   pull_request:
-    paths-ignore: ['**/*.md']
+    paths-ignore:
+      - '**/*.md'
+      - 'scripts/release-notes.py'
+      - 'scripts/test-release-notes.py'
+      - 'scripts/rebuild-state.py'
+      - 'scripts/test-rebuild-state.py'
+      - '.github/workflows/release-note-tests.yml'
   push:
     branches: [main]
-    paths-ignore: ['**/*.md']
+    paths-ignore:
+      - '**/*.md'
+      - 'scripts/release-notes.py'
+      - 'scripts/test-release-notes.py'
+      - 'scripts/rebuild-state.py'
+      - 'scripts/test-rebuild-state.py'
+      - '.github/workflows/release-note-tests.yml'
 permissions:
   contents: read
 jobs:

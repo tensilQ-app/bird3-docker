@@ -14,6 +14,17 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 LABEL = 'app.tensilq.bird.build-inputs'
+REVISION_LABEL = 'org.opencontainers.image.revision'
+# These files describe, test or decide whether to build; they do not change
+# the image recipe. Keep the actual build/publish workflows and inputs hashed.
+NON_BUILD_PATHS = frozenset({
+    'scripts/release-notes.py',
+    'scripts/test-release-notes.py',
+    'scripts/rebuild-state.py',
+    'scripts/test-rebuild-state.py',
+    '.github/workflows/ci.yml',
+    '.github/workflows/release-note-tests.yml',
+})
 ACCEPT = ', '.join(['application/vnd.oci.image.index.v1+json', 'application/vnd.docker.distribution.manifest.list.v2+json', 'application/vnd.oci.image.manifest.v1+json', 'application/vnd.docker.distribution.manifest.v2+json'])
 
 
@@ -75,13 +86,27 @@ def recipe(path=ROOT / 'Dockerfile'):
     return 'alpine:3.24', dict(zip(('build', 'runtime'), packages))
 
 
-def packaging_hash():
-    paths = run('git', '-C', str(ROOT), 'ls-files').splitlines()
-    selected = [p for p in paths if p in {'Dockerfile', '.dockerignore', 'LICENSE'} or p.startswith(('licenses/', 'keys/', 'scripts/', '.github/workflows/'))]
+def packaging_hash(revision=None, *, legacy=False):
+    git = ('git', '-C', str(ROOT))
+    command = ('ls-files', '-z') if revision is None else ('ls-tree', '-r', '--name-only', '-z', revision)
+    paths = subprocess.check_output((*git, *command)).decode().split('\0')
+    selected = [p for p in paths if (p in {'Dockerfile', '.dockerignore', 'LICENSE'} or
+                p.startswith(('licenses/', 'keys/', 'scripts/', '.github/workflows/'))) and
+                (legacy or p not in NON_BUILD_PATHS)]
     digest = hashlib.sha256()
     for name in sorted(selected):
-        digest.update(name.encode() + b'\0' + (ROOT / name).read_bytes() + b'\0')
+        data = (ROOT / name).read_bytes() if revision is None else subprocess.check_output((*git, 'show', f'{revision}:{name}'))
+        digest.update(name.encode() + b'\0' + data + b'\0')
     return digest.hexdigest()
+
+
+def ensure_revision(revision):
+    """A scheduled probe normally has a shallow checkout; fetch only the published commit."""
+    git = ('git', '-C', str(ROOT))
+    if subprocess.run((*git, 'cat-file', '-e', f'{revision}^{{commit}}'),
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+        subprocess.run((*git, 'fetch', '--no-tags', '--depth=1', 'origin', revision), check=True)
+        subprocess.run((*git, 'cat-file', '-e', f'{revision}^{{commit}}'), check=True)
 
 
 def fingerprint(state):
@@ -90,6 +115,27 @@ def fingerprint(state):
 
 def decision(current, previous, force=False):
     return force or current != previous
+
+
+def needs_rebuild(inputs, labels, force=False):
+    previous = labels.get(LABEL, '')
+    current = fingerprint(inputs)
+    if force or not previous:
+        return True
+    if not decision(current, previous):
+        return False
+
+    # Old images carry a schema-1 fingerprint of *all* packaging scripts.
+    # Reproduce it using their exact source revision and the current native
+    # dependency inputs, and only skip if the filtered build files also match.
+    revision = labels.get(REVISION_LABEL, '')
+    if not re.fullmatch(r'[a-f0-9]{64}', previous) or not re.fullmatch(r'[a-f0-9]{40}', revision):
+        return True
+    ensure_revision(revision)
+    if packaging_hash(revision) != inputs['packaging']:
+        return True
+    legacy = dict(inputs, packaging=packaging_hash(revision, legacy=True))
+    return decision(fingerprint(legacy), previous)
 
 
 def emit(values, output):
@@ -142,8 +188,9 @@ def main():
             packages[stage] = run('docker', 'run', '--rm', '--platform', f'linux/{args.arch}', base_id, 'sh', '-ec', command).splitlines()
         state = {'schema': 1, 'version': args.version, 'architecture': args.arch, 'base': base_id, 'base_digests': sorted(base_digests), 'packages': packages, 'packaging': packaging_hash()}
         current = fingerprint(state)
-        previous = Registry(args.image).labels(args.version, args.arch).get(LABEL, '')
-        changed = decision(current, previous, args.force)
+        labels = Registry(args.image).labels(args.version, args.arch)
+        previous = labels.get(LABEL, '')
+        changed = needs_rebuild(state, labels, args.force)
         Path(f'inputs-{args.arch}.json').write_text(json.dumps(dict(state, fingerprint=current, previous=previous, changed=changed), indent=2) + '\n')
         emit({'fingerprint': current, 'changed': changed}, args.output)
 
