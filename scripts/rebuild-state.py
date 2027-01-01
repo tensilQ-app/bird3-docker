@@ -24,6 +24,7 @@ NON_BUILD_PATHS = frozenset({
     'scripts/test-rebuild-state.py',
     '.github/workflows/ci.yml',
     '.github/workflows/release-note-tests.yml',
+    '.github/workflows/build-alert.yml',
 })
 ACCEPT = ', '.join(['application/vnd.oci.image.index.v1+json', 'application/vnd.docker.distribution.manifest.list.v2+json', 'application/vnd.oci.image.manifest.v1+json', 'application/vnd.docker.distribution.manifest.v2+json'])
 

@@ -9,6 +9,7 @@ on:
       - 'scripts/rebuild-state.py'
       - 'scripts/test-rebuild-state.py'
       - '.github/workflows/release-note-tests.yml'
+      - '.github/workflows/build-alert.yml'
   push:
     branches: [main]
     paths-ignore:
@@ -18,6 +19,7 @@ on:
       - 'scripts/rebuild-state.py'
       - 'scripts/test-rebuild-state.py'
       - '.github/workflows/release-note-tests.yml'
+      - '.github/workflows/build-alert.yml'
 permissions:
   contents: read
 jobs:
