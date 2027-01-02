@@ -17,7 +17,8 @@ LABEL = 'app.tensilq.bird.build-inputs'
 REVISION_LABEL = 'org.opencontainers.image.revision'
 # These files describe, test or decide whether to build; they do not change
 # the image recipe. Keep the actual build/publish workflows and inputs hashed.
-NON_BUILD_PATHS = frozenset({
+RETRY_PATHS = frozenset({'scripts/retry-release.py', 'scripts/test-retry-release.py', '.github/workflows/retry-release.yml'})
+NON_BUILD_PATHS = RETRY_PATHS | frozenset({
     'scripts/release-notes.py',
     'scripts/test-release-notes.py',
     'scripts/rebuild-state.py',
@@ -87,13 +88,14 @@ def recipe(path=ROOT / 'Dockerfile'):
     return 'alpine:3.24', dict(zip(('build', 'runtime'), packages))
 
 
-def packaging_hash(revision=None, *, legacy=False):
+def packaging_hash(revision=None, *, legacy=False, old_filter=False):
     git = ('git', '-C', str(ROOT))
     command = ('ls-files', '-z') if revision is None else ('ls-tree', '-r', '--name-only', '-z', revision)
     paths = subprocess.check_output((*git, *command)).decode().split('\0')
+    excluded = NON_BUILD_PATHS - RETRY_PATHS if old_filter else NON_BUILD_PATHS
     selected = [p for p in paths if (p in {'Dockerfile', '.dockerignore', 'LICENSE'} or
                 p.startswith(('licenses/', 'keys/', 'scripts/', '.github/workflows/'))) and
-                (legacy or p not in NON_BUILD_PATHS)]
+                (legacy or p not in excluded)]
     digest = hashlib.sha256()
     for name in sorted(selected):
         data = (ROOT / name).read_bytes() if revision is None else subprocess.check_output((*git, 'show', f'{revision}:{name}'))
@@ -135,8 +137,12 @@ def needs_rebuild(inputs, labels, force=False):
     ensure_revision(revision)
     if packaging_hash(revision) != inputs['packaging']:
         return True
-    legacy = dict(inputs, packaging=packaging_hash(revision, legacy=True))
-    return decision(fingerprint(legacy), previous)
+    # Reproduce either historical format only from the exact published revision.
+    for options in ({'old_filter': True}, {'legacy': True}):
+        historical = dict(inputs, packaging=packaging_hash(revision, **options))
+        if fingerprint(historical) == previous:
+            return False
+    return True
 
 
 def emit(values, output):

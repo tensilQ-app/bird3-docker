@@ -10,6 +10,9 @@ on:
       - 'scripts/test-rebuild-state.py'
       - '.github/workflows/release-note-tests.yml'
       - '.github/workflows/build-alert.yml'
+      - 'scripts/retry-release.py'
+      - 'scripts/test-retry-release.py'
+      - '.github/workflows/retry-release.yml'
   push:
     branches: [main]
     paths-ignore:
@@ -20,6 +23,9 @@ on:
       - 'scripts/test-rebuild-state.py'
       - '.github/workflows/release-note-tests.yml'
       - '.github/workflows/build-alert.yml'
+      - 'scripts/retry-release.py'
+      - 'scripts/test-retry-release.py'
+      - '.github/workflows/retry-release.yml'
 permissions:
   contents: read
 jobs:

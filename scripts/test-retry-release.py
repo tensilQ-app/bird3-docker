@@ -39,6 +39,21 @@ def run(attempt=1, conclusion='failure', **extra):
 
 
 class ClassifierTests(unittest.TestCase):
+    def test_log_and_binary_artifact_download_allow_escapes_only_for_raw_data(self):
+        with patch.object(retry.subprocess, 'check_output', return_value=b'\x1b[31mraw') as command:
+            for path in ('actions/jobs/123/logs', 'actions/artifacts/42/zip'):
+                self.assertEqual(retry.API().raw(path), b'\x1b[31mraw')
+                self.assertIn('--allow-escape-sequences', command.call_args.args[0])
+            retry.API().raw('actions/runs/42')
+            self.assertNotIn('--allow-escape-sequences', command.call_args.args[0])
+
+    def test_colored_log_still_blocks_signature_failure(self):
+        api = Mock()
+        api.pages.return_value = [{'id': 1, 'name': 'build', 'conclusion': 'failure',
+                                  'steps': [{'name': 'Build OCI archive with SBOM and provenance', 'conclusion': 'failure'}]}]
+        api.raw.return_value = b'HTTP 503\n\x1b[31mchecksum mismatch\x1b[0m'
+        self.assertFalse(retry.classify_run(api, 42, 1)[0])
+
     def test_recognized_transports(self):
         for message in ('HTTP Error 503: Service unavailable', 'HTTP/2 429', 'unexpected status code 502', 'connection reset by peer', 'i/o timeout', 'TLS handshake timeout', 'Could not resolve host: ghcr.io'):
             with self.subTest(message=message):

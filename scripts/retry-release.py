@@ -54,7 +54,9 @@ ACTION_STEP = re.compile(r'(?:Post )?Run (?:actions/(?:checkout|download-artifac
 
 class API:
     def raw(self, path, method='GET'):
-        return subprocess.check_output(['gh', 'api', '--method', method, f'repos/{REPO}/{path}'])
+        # Capture raw logs/ZIP archives; do not render escape sequences in the terminal.
+        options = ['--allow-escape-sequences'] if re.fullmatch(r'actions/(?:jobs/[0-9]+/logs|artifacts/[0-9]+/zip)', path) else []
+        return subprocess.check_output(['gh', 'api', *options, '--method', method, f'repos/{REPO}/{path}'])
 
     def get(self, path):
         return json.loads(self.raw(path))
@@ -197,7 +199,7 @@ def classify_run(api, run_id, attempt):
         steps = [step for step in job.get('steps', []) if step['conclusion'] == 'failure']
         if not steps:
             return False, 'Failed job has no diagnosable failed step'
-        log = api.raw(f'actions/jobs/{job["id"]}/logs').decode('utf-8-sig')
+        log = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', api.raw(f'actions/jobs/{job["id"]}/logs').decode('utf-8-sig'))
         for step in steps:
             comparison_blocks = set(re.findall(r'RELEASE_NOTES_SECURITY_BLOCK (amd64|arm64)', log)) if step['name'] == 'Collect release comparison reports' else set()
             if comparison_blocks:

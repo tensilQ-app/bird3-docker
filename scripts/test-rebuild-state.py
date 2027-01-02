@@ -121,6 +121,18 @@ class PackagingTests(unittest.TestCase):
         with patch.object(state, 'ensure_revision', side_effect=AssertionError('Unexpected history access')):
             self.assertFalse(state.needs_rebuild(self.inputs(), {state.LABEL: previous}))
 
+    def test_previous_filtered_fingerprint_skips_retry_coordinator_changes(self):
+        old = state.packaging_hash(self.revision, old_filter=True)
+        previous = state.fingerprint(dict(self.base_inputs, packaging=old))
+        for name in state.RETRY_PATHS:
+            self.write(name, 'updated retry coordination')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'Retry coordinator only')
+        labels = {state.LABEL: previous, state.REVISION_LABEL: self.revision}
+        self.assertFalse(state.needs_rebuild(self.inputs(), labels))
+        self.write('Dockerfile', 'actual build change')
+        self.assertTrue(state.needs_rebuild(self.inputs(), labels))
+
     def test_real_build_file_changes_rebuild(self):
         for name in self.build_paths:
             with self.subTest(name=name):

@@ -7,6 +7,10 @@ on:
       - scripts/test-release-notes.py
       - scripts/rebuild-state.py
       - scripts/test-rebuild-state.py
+      - scripts/retry-release.py
+      - scripts/test-retry-release.py
+      - .github/workflows/retry-release.yml
+      - .github/workflows/build-alert.yml
       - .github/workflows/release-note-tests.yml
   pull_request:
     paths:
@@ -14,6 +18,10 @@ on:
       - scripts/test-release-notes.py
       - scripts/rebuild-state.py
       - scripts/test-rebuild-state.py
+      - scripts/retry-release.py
+      - scripts/test-retry-release.py
+      - .github/workflows/retry-release.yml
+      - .github/workflows/build-alert.yml
       - .github/workflows/release-note-tests.yml
 permissions:
   contents: read
@@ -25,3 +33,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 scripts/test-release-notes.py
       - run: python3 scripts/test-rebuild-state.py
+      - run: python3 scripts/test-retry-release.py
